@@ -129,6 +129,8 @@ def _run_gbrain(args: List[str], input_data: Optional[str] = None, timeout: int 
     env.pop("GBRAIN_BRAIN_DIR", None)
     # gbrain wrapper script requires OPENCLAW_WORKSPACE
     env.setdefault("OPENCLAW_WORKSPACE", str(Path.home() / ".hermes-home" / "gbrain"))
+    # Load Bailian embedding config from env file if not already in environment
+    _ensure_bailian_env(env)
 
     try:
         result = subprocess.run(
@@ -142,8 +144,27 @@ def _run_gbrain(args: List[str], input_data: Optional[str] = None, timeout: int 
         return result.returncode, result.stdout, result.stderr
     except subprocess.TimeoutExpired:
         return -1, "", f"Command timed out after {timeout}s"
-    except Exception as e:
-        return -1, "", str(e)
+
+
+def _ensure_bailian_env(env: dict) -> None:
+    """Inject Bailian embedding env vars from ~/.env/hermes-evolution.zsh if not already set."""
+    if env.get("EMBEDDING_PROVIDER"):
+        return  # already set
+    env_path = Path.home() / ".env" / "hermes-evolution.zsh"
+    if not env_path.exists():
+        return
+    try:
+        for line in env_path.read_text().splitlines():
+            line = line.strip()
+            if line.startswith("export "):
+                parts = line[7:].strip()
+                if "=" in parts:
+                    key, val = parts.split("=", 1)
+                    val = val.strip('"').strip("'")
+                    if key.startswith("EMBEDDING") or key.startswith("BAILIAN") or key.startswith("OPENCLAW"):
+                        env.setdefault(key, val)
+    except Exception:
+        pass
 
 
 def _load_config() -> dict:

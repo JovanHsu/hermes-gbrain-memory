@@ -27,14 +27,17 @@ Semantic search requires an embedding provider. Any OpenAI-compatible endpoint w
 export BAILIAN_EMBEDDING_KEY=your-key
 export EMBEDDING_PROVIDER=bailian
 export BAILIAN_EMBEDDING_TEXT_MODEL=text-embedding-v4
+export BAILIAN_EMBEDDING_URL=https://dashscope.aliyuncs.com/api/v1/services/embeddings/text-embedding/text-embedding
 ```
 
 **OpenAI:**
 ```bash
-export OPENAI_API_KEY=your-key
+export OPENAI_API_KEY=***
 export EMBEDDING_PROVIDER=openai
 export EMBEDDING_MODEL=text-embedding-3-large
 ```
+
+> **Note:** The plugin automatically reads embedding env vars from `~/.env/hermes-evolution.zsh` (loaded by `.zshrc`). No manual `export` needed after initial setup.
 
 ## Installation
 
@@ -67,12 +70,37 @@ Environment variables or `$HERMES_HOME/gbrain_memory.json`:
 | `gbrain_put` | Write/update a memory page (slug + markdown content) |
 | `gbrain_get` | Retrieve a specific page by slug |
 
+## Session Import
+
+Import Hermes session history into GBrain for persistent memory:
+
+```bash
+# Full import
+python3 ~/.hermes/scripts/session-to-gbrain.py
+
+# Dry run (see what would be imported)
+python3 ~/.hermes/scripts/session-to-gbrain.py --dry-run
+```
+
+The script:
+- Scans `~/.hermes/sessions/` for session JSON files
+- Filters noise (ephemeral sessions, tool call outputs, context compaction markers)
+- Deduplicates via MD5 checksum stored in `~/.hermes-home/gbrain/export-history/`
+- Automatically runs `gbrain embed` on imported sessions
+
+Set up a cron job for incremental import every 5 minutes:
+```bash
+hermes cron create --name session-to-gbrain --schedule "5m" \
+  --prompt "source ~/.env/hermes-evolution.zsh && python3 ~/.hermes/scripts/session-to-gbrain.py"
+```
+
 ## Architecture Notes
 
 - **`sync_turn`** does **not** auto-extract facts — every-turn extraction floods the brain with noise. Agent should proactively call `gbrain_put` for important facts.
 - **`queue_prefetch`** runs background search before each turn for fast recall.
 - **Session logs** (`sessions/*`) are automatically filtered from search and profile results.
-- **Embedding**: new pages need `gbrain embed <slug>` to be searchable. Run `gbrain embed --all` after bulk imports.
+- **Embedding**: the plugin automatically injects Bailian/OpenAI env vars into the gbrain subprocess, so no manual `source` is needed when Hermes starts.
+- **Bailian API**: the gbrain embedding service has been patched to batch texts in groups of 10 (Bailian's API limit) rather than the default 100.
 
 ## License
 

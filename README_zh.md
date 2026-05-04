@@ -27,14 +27,17 @@ cd ~/.hermes-home/gbrain && bun install
 export BAILIAN_EMBEDDING_KEY=your-key
 export EMBEDDING_PROVIDER=bailian
 export BAILIAN_EMBEDDING_TEXT_MODEL=text-embedding-v4
+export BAILIAN_EMBEDDING_URL=https://dashscope.aliyuncs.com/api/v1/services/embeddings/text-embedding/text-embedding
 ```
 
 **OpenAI：**
 ```bash
-export OPENAI_API_KEY=your-key
+export OPENAI_API_KEY=***
 export EMBEDDING_PROVIDER=openai
 export EMBEDDING_MODEL=text-embedding-3-large
 ```
+
+> **注意：** 插件会自动从 `~/.env/hermes-evolution.zsh` 读取 embedding 环境变量（由 `.zshrc` 自动加载），配置一次即可，无需每次手动 export。
 
 ## 安装
 
@@ -67,12 +70,37 @@ hermes config set memory.provider gbrain
 | `gbrain_put` | 写入/更新记忆页面（slug + markdown 内容） |
 | `gbrain_get` | 按 slug 读取指定页面 |
 
+## 会话导入
+
+将 Hermes 历史会话导入 GBrain，实现持久记忆：
+
+```bash
+# 全量导入
+python3 ~/.hermes/scripts/session-to-gbrain.py
+
+# 预览模式（查看将导入哪些会话）
+python3 ~/.hermes/scripts/session-to-gbrain.py --dry-run
+```
+
+导入脚本功能：
+- 扫描 `~/.hermes/sessions/` 下的 session JSON 文件
+- 过滤噪音（临时会话、工具调用输出、上下文压缩标记）
+- 通过 MD5 校验去重（记录保存在 `~/.hermes-home/gbrain/export-history/`）
+- 自动对新导入的 session 执行 `gbrain embed`
+
+设置 cron 每 5 分钟增量导入：
+```bash
+hermes cron create --name session-to-gbrain --schedule "5m" \
+  --prompt "source ~/.env/hermes-evolution.zsh && python3 ~/.hermes/scripts/session-to-gbrain.py"
+```
+
 ## 设计说明
 
 - **`sync_turn` 不会自动抽取事实**——每轮都抽取会把 brain 灌满噪音。重要内容应由 Agent 主动调用 `gbrain_put` 存储。
 - **`queue_prefetch`** 在每轮对话前运行后台搜索，实现快速召回。
 - **Session 日志**（`sessions/*`）会自动从搜索和总览结果中过滤。
-- **Embedding**：新页面需要 `gbrain embed <slug>` 才能被搜索到。批量导入后可运行 `gbrain embed --all`。
+- **Embedding 配置自动注入**：插件在运行 gbrain 子进程时自动注入 `EMBEDDING_PROVIDER` / `BAILIAN_EMBEDDING_KEY` 等环境变量，无需手动 source。
+- **百炼 API 分批修复**：gbrain 默认 batch 为 100 条，百炼限制最多 10 条，已修复为按 10 条分批发送。
 
 ## 开源许可
 
